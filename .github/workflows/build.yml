@@ -60,7 +60,7 @@ jobs:
             ditto -c -k --keepParent "Lumi.app" dist/Lumi-Mac.zip
           elif [ "${{ matrix.name }}" = Windows ]; then
             mv out Lumi
-            printf '@echo off\r\ntitle Lumi - close this window to quit\r\ncd /d "%%~dp0"\r\nset PYTHONUTF8=1\r\npython\\python.exe app\\lumiere.py\r\npause\r\n' > "Lumi/Start Lumi.bat"
+            printf '@echo off\r\ntitle Lumi - close this window to quit\r\ncd /d "%%~dp0"\r\nset PYTHONUTF8=1\r\npython\\python.exe app\\lumi.py\r\npause\r\n' > "Lumi/Start Lumi.bat"
             Lumi/python/python.exe -B Lumi/app/tests/check_real_ai.py
             7z a -tzip -mx=1 dist/Lumi-Windows.zip Lumi > /dev/null
           else
