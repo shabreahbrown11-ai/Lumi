@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, name: Linux, asset: bin-ubuntu-x64.tar.gz }
-          - { os: xcode-27, name: Mac, asset: bin-macos-arm64.tar.gz }
+          - { os: macos-15, name: Mac, asset: bin-macos-arm64.tar.gz }
           - { os: windows-latest, name: Windows, asset: bin-win-cpu-x64.zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -82,6 +82,9 @@ jobs:
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           (cd dist && sha256sum Lumi-* > SHA256SUMS)
+          if gh release view "lumi-${{ github.run_number }}" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then     # a retried system
+            gh release upload "lumi-${{ github.run_number }}" dist/* -R "$GITHUB_REPOSITORY" --clobber; exit 0
+          fi
           gh release create "lumi-${{ github.run_number }}" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Lumi, test build ${{ github.run_number }}" \
             --notes "Test build with a free AI inside: no key, no account. Not signed by Apple or Microsoft yet, so your computer will warn you before the first open."
