@@ -1,0 +1,87 @@
+# Tests Lumi, then builds a download with Python and the AI already inside.
+name: Lumi
+on:
+  push:
+    paths: ['**.py', "window.html", ".github/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  LLAMA: b12939
+  MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: Linux, asset: bin-ubuntu-x64.tar.gz }
+          - { os: xcode-27, name: Mac, asset: bin-macos-arm64.tar.gz }
+          - { os: windows-latest, name: Windows, asset: bin-win-cpu-x64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Test
+        run: python tests/test_lumi.py
+      - name: Put Python and the AI inside
+        run: |
+          set -euo pipefail
+          pip install -q uv
+          mkdir -p out/app/ai
+          cp -R *.py window.html README.md skills tests out/app/
+          uv python install 3.12 --install-dir pytmp
+          mv "$(find pytmp -maxdepth 1 -name 'cpython-3.12.*' -type d | head -1)" out/python
+          curl -fsSL -o llama.pkg "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA/llama-$LLAMA-${{ matrix.asset }}"
+          case "${{ matrix.asset }}" in *.zip) python -m zipfile -e llama.pkg out/app/ai/engine;; *) mkdir out/app/ai/engine; tar xzf llama.pkg -C out/app/ai/engine;; esac
+          curl -fsSL -o out/app/ai/model.gguf "$MODEL_URL"
+          python -c "import hashlib;print('model sha256', hashlib.file_digest(open('out/app/ai/model.gguf','rb'),'sha256').hexdigest())"
+          cat > out/app/ai/CREDITS.txt <<'T'
+          Model: Qwen3.5 2B by Alibaba Qwen, Apache License 2.0, converted to GGUF by Unsloth.
+          Engine: llama.cpp by ggml.org and contributors, MIT License.
+          T
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${{ matrix.name }}" = Mac ]; then
+            A="Lumi.app/Contents"; mkdir -p "$A/MacOS"; mv out "$A/Resources"
+            printf '#!/bin/bash\ncd "$(dirname "$0")/../Resources"\nexport PYTHONDONTWRITEBYTECODE=1\nexec python/bin/python3 app/lumi.py\n' > "$A/MacOS/lumi"; chmod +x "$A/MacOS/lumi"
+            python -c "import plistlib,sys;plistlib.dump({'CFBundleName':'Lumi','CFBundleIdentifier':'com.lumiere.lumi','CFBundleExecutable':'lumi','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.1','LSMinimumSystemVersion':'13.0'},open(sys.argv[1],'wb'))" "$A/Info.plist"
+            find "$A" -name __pycache__ -type d -prune -exec rm -rf {} +
+            codesign --force --deep --sign - "Lumi.app"; codesign --verify --deep "Lumi.app"
+            "$A/Resources/python/bin/python3" -B "$A/Resources/app/tests/check_real_ai.py"
+            codesign --verify --deep "Lumi.app"
+            ditto -c -k --keepParent "Lumi.app" dist/Lumi-Mac.zip
+          elif [ "${{ matrix.name }}" = Windows ]; then
+            mv out Lumi
+            printf '@echo off\r\ntitle Lumi - close this window to quit\r\ncd /d "%%~dp0"\r\nset PYTHONUTF8=1\r\npython\\python.exe app\\lumiere.py\r\npause\r\n' > "Lumi/Start Lumi.bat"
+            Lumi/python/python.exe -B Lumi/app/tests/check_real_ai.py
+            7z a -tzip -mx=1 dist/Lumi-Windows.zip Lumi > /dev/null
+          else
+            mv out Lumi
+            printf '#!/bin/bash\ncd "$(dirname "$0")"\nexec python/bin/python3 app/lumi.py\n' > Lumi/start.sh; chmod +x Lumi/start.sh
+            Lumi/python/bin/python3 -B Lumi/app/tests/check_real_ai.py
+            tar czf dist/Lumi-Linux.tar.gz Lumi
+          fi
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with: { name: 'lumi-${{ matrix.name }}', path: dist/*, compression-level: 0, if-no-files-found: error }
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}      # publish the systems that passed, even if one could not run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          (cd dist && sha256sum Lumi-* > SHA256SUMS)
+          gh release create "lumi-${{ github.run_number }}" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Lumi, test build ${{ github.run_number }}" \
+            --notes "Test build with a free AI inside: no key, no account. Not signed by Apple or Microsoft yet, so your computer will warn you before the first open."

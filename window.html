@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lumi</title>
+<style>
+:root{--ink:#FBF8FF;--dim:#D2C8E4;--coral:#F07C5B;--glass:rgba(255,255,255,.10);--edge:rgba(255,255,255,.24)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:16px/1.5 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;background:#1B142B}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(46vw 46vw at 12% 8%,#7A3B63 0,transparent 70%),radial-gradient(50vw 50vw at 96% 30%,#3D4C9A 0,transparent 70%),radial-gradient(44vw 40vw at 40% 104%,#9A4A3C 0,transparent 70%)}
+.glass{background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.06));border:1px solid var(--edge);border-radius:22px;-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 14px 40px rgba(10,4,25,.35)}
+main{width:min(780px,100% - 32px);margin:0 auto;flex:1;padding:32px 0 24px}
+header{display:flex;gap:16px;align-items:start;justify-content:space-between}h1{font-size:30px;line-height:1.2;margin:0}header p{margin:6px 0 24px;color:var(--dim);max-width:54ch}
+.you{width:fit-content;max-width:85%;margin:24px 0 10px auto;padding:10px 16px;border-radius:18px;background:rgba(240,124,91,.28);border:1px solid rgba(240,124,91,.5);overflow-wrap:anywhere}
+.card{padding:18px 20px;scroll-margin:16px}.card h2{font-size:18px;margin:0 0 8px}.card h2:last-child{margin:0}
+.card pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 system-ui,sans-serif;color:#EFE9F8}.card pre.data{font:13px/1.55 ui-monospace,Menlo,Consolas,monospace}
+.did{margin:10px 0 0;color:var(--dim);font-size:14px}.ask{white-space:pre-wrap;margin:0 0 14px;padding-bottom:14px;border-bottom:1px solid var(--edge);font-weight:600}
+form#say{position:sticky;bottom:16px;width:min(780px,100% - 24px);margin:0 auto 16px;padding:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+form#say.glass{background:rgba(52,38,78,.82)}
+input:not([type=checkbox]){flex:1 1 170px;min-width:0;padding:13px 16px;border-radius:14px;border:1px solid var(--edge);background:rgba(20,12,36,.45);color:var(--ink);font:inherit}
+input::placeholder{color:#C4B8DA}
+button{padding:12px 18px;border:1px solid var(--edge);border-radius:14px;font:inherit;font-weight:600;cursor:pointer;background:var(--glass);color:var(--ink);white-space:nowrap}
+button.main{background:var(--coral);border-color:transparent;color:#1F1024}button:hover{filter:brightness(1.12)}:focus-visible{outline:3px solid #fff;outline-offset:2px}
+label{color:var(--dim);font-size:14px}#say label{flex-basis:100%}
+dialog{color:var(--ink);width:min(520px,100% - 32px);padding:24px}dialog.glass{background:rgba(48,35,72,.94)}dialog::backdrop{background:rgba(15,8,28,.6)}
+dialog h2{margin:0 0 4px;font-size:20px}dialog h3{margin:22px 0 4px;font-size:16px}dialog p{margin:0 0 10px;color:var(--dim);font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap}.end{margin-top:22px;text-align:right}#code{color:var(--ink);font-weight:600}
+@media(max-width:480px){button{padding:12px 13px}#say input[type=text]{flex-basis:140px;padding:13px 12px}}
+@media(prefers-reduced-transparency:reduce){.glass,form#say.glass,dialog.glass{background:#33264D;backdrop-filter:none;-webkit-backdrop-filter:none}}
+</style>
+<main><header><div><h1>Lumi</h1><p>Tell me any job in your own words, or say “help”. I write drafts and never send, post or pay.</p></div><button id="open">Connect</button></header><div id="log" aria-live="polite"></div></main>
+<form id="say" class="glass"><input type="text" id="t" aria-label="What do you need?" placeholder="What do you need?" autofocus autocomplete="off"><button type="button" id="mic">Talk</button><button class="main">Go</button></form>
+<dialog id="set" class="glass" aria-labelledby="sh"><h2 id="sh">Connect</h2>
+<h3>AI: <span id="ai"></span></h3><p>The built-in AI is free but basic, and can't search the web. For real work, paste an OpenRouter key. You pay OpenRouter for what you use, so set a spending limit there.</p><div class="row"><input id="k" type="password" aria-label="OpenRouter key" placeholder="OpenRouter key" autocomplete="off"><button id="ks">Save</button><button id="kr">Remove</button></div>
+<h3>Telegram: <span id="tg"></span></h3><p>In Telegram, message @BotFather, send /newbot, and paste the token it gives you. Your computer has to stay on.</p><div class="row"><input id="b" type="password" aria-label="Telegram bot token" placeholder="Bot token" autocomplete="off"><button id="bs">Save</button><button id="br">Remove</button></div><p id="code" role="status"></p>
+<div class="end"><button class="main" id="done">Done</button></div></dialog>
+<script>
+const $=i=>document.getElementById(i),token=location.pathname.slice(1),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;e.textContent=x;return e};
+const post=async(p,d)=>(await fetch(p,{method:'POST',headers:{'X-Lumi':token,'Content-Type':'application/json'},body:JSON.stringify(d||{})})).json();
+$('say').onsubmit=async e=>{e.preventDefault();const text=$('t').value.trim();if(!text)return;$('t').value='';
+ $('log').append(el('div','you',text));const c=el('div','card glass','');c.append(el('h2','','Working on it…'));$('log').append(c);c.scrollIntoView({block:'nearest'});
+ let r;try{r=await post('/',{text})}catch{r={title:'Lumi is not running',body:'Start it again, then use the new window.'}}
+ c.replaceChildren(el('h2','',r.title));if(r.ask)c.append(el('p','ask',r.ask));c.append(el('pre','',r.body));for(const d of r.done||[])c.append(el('p','did',(d.includes('failed')?'✗ ':'✓ ')+d));if(r.ask)c.append(c.querySelector('.ask'));c.scrollIntoView({block:'start'});$('t').focus()};
+let poll;const show=s=>{$('ai').textContent=s.ai;$('tg').textContent=s.telegram;$('code').textContent=s.error||(s.code?`Now send this code to your bot: ${s.code}`:'')};
+const set=async d=>{try{show(await post('/settings',d))}catch{$('code').textContent='Lumi is not running. Start it again.'}};
+$('open').onclick=()=>{set();$('set').showModal();poll=setInterval(()=>{if(!$('code').textContent.startsWith('That'))set()},3000)};$('set').onclose=()=>clearInterval(poll);$('done').onclick=()=>$('set').close();
+$('ks').onclick=()=>{if($('k').value){set({ai_key:$('k').value});$('k').value=''}};$('kr').onclick=()=>set({ai_key:''});
+$('bs').onclick=()=>{if($('b').value){set({telegram:$('b').value});$('b').value=''}};$('br').onclick=()=>set({telegram:''});
+setInterval(async()=>{try{for(const r of await post('/news')){const c=el('div','card glass','');c.style.marginTop='24px';c.append(el('h2','',r.title),el('pre','',r.body));if(r.ask)c.append(el('p','ask',r.ask));$('log').append(c)}}catch{}},10000);
+const S=window.SpeechRecognition||window.webkitSpeechRecognition;if(!S)$('mic').hidden=true;else $('mic').onclick=()=>{const s=new S();s.lang='en-US';$('mic').textContent='Listening…';s.onresult=e=>{$('t').value=e.results[0][0].transcript;$('t').focus()};s.onend=()=>$('mic').textContent='Talk';s.start()};
+</script></html>
