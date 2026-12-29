@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, name: Linux, asset: bin-ubuntu-x64.tar.gz }
-          - { os: macos-15, name: Mac, asset: bin-macos-arm64.tar.gz }
+          - { os: xcode-27, name: Mac, asset: bin-macos-arm64.tar.gz }
           - { os: windows-latest, name: Windows, asset: bin-win-cpu-x64.zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
