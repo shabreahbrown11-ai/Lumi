@@ -1,0 +1,42 @@
+# Puts Lumi's Mac download together on Linux when no Mac machine is free. It can't be run here, so it is UNTESTED.
+name: Lumi for Mac, untested
+on:
+  push:
+    branches: [mac-untested]
+permissions:
+  contents: write
+env:
+  LLAMA: b12939
+  MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf
+jobs:
+  mac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python tests/test_lumi.py
+      - name: Put it together
+        run: |
+          set -euo pipefail
+          pip install -q uv
+          mkdir -p Lumi/app/ai/engine dist
+          cp -R *.py window.html README.md skills tests Lumi/app/
+          uv python install cpython-3.12-macos-aarch64-none --install-dir pytmp
+          mv "$(find pytmp -maxdepth 1 -name 'cpython-3.12.*' -type d | head -1)" Lumi/python
+          curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA/llama-$LLAMA-bin-macos-arm64.tar.gz" | tar xz -C Lumi/app/ai/engine
+          curl -fsSL -o Lumi/app/ai/model.gguf "$MODEL_URL"
+          printf 'Model: Qwen3.5 2B by Alibaba Qwen, Apache License 2.0, converted to GGUF by Unsloth.\nEngine: llama.cpp by ggml.org and contributors, MIT License.\n' > Lumi/app/ai/CREDITS.txt
+          printf '#!/bin/bash\ncd "$(dirname "$0")"\nexport PYTHONDONTWRITEBYTECODE=1\nexec python/bin/python3 app/lumi.py\n' > "Lumi/Start Lumi.command"
+          chmod +x "Lumi/Start Lumi.command"
+          file -L Lumi/python/bin/python3 | grep -q 'Mach-O 64-bit.*arm64'
+          S=$(find Lumi/app/ai/engine -name llama-server -type f); test -n "$S"; file "$S" | grep -q 'Mach-O 64-bit.*arm64'
+          tar czf dist/Lumi-Mac-untested.tar.gz Lumi
+          ls -l dist
+      - name: Save as a private draft
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete lumi-mac-untested -R "$GITHUB_REPOSITORY" --yes || true
+          gh release create lumi-mac-untested dist/* -R "$GITHUB_REPOSITORY" --draft --prerelease --title "Lumi for Mac, UNTESTED" \
+            --notes "For Macs with an Apple chip. Put together on Linux, so nobody has opened it on a Mac yet."
